@@ -1,0 +1,145 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+    provider      = "prisma-client-js"
+    output        = "../generated/prisma"
+    binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+    provider = "postgresql"
+    url      = env("DATABASE_URL")
+}
+
+// ── AUTH MODELS (required by NextAuth — do not touch) ──────────────────────
+
+model Account {
+    id                       String  @id @default(cuid())
+    userId                   String
+    type                     String
+    provider                 String
+    providerAccountId        String
+    refresh_token            String?
+    access_token             String?
+    expires_at               Int?
+    token_type               String?
+    scope                    String?
+    id_token                 String?
+    session_state            String?
+    refresh_token_expires_in Int?
+    user                     User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([provider, providerAccountId])
+}
+
+model Session {
+    id           String   @id @default(cuid())
+    sessionToken String   @unique
+    userId       String
+    expires      DateTime
+    user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+    identifier String
+    token      String   @unique
+    expires    DateTime
+
+    @@unique([identifier, token])
+}
+
+// ── YOUR MODELS START HERE ─────────────────────────────────────────────────
+
+model User {
+    id             String    @id @default(cuid())
+    name           String?
+    email          String?   @unique
+    emailVerified  DateTime?
+    image          String?
+    hashedPassword String?
+
+    accounts Account[]
+    sessions Session[]
+
+    projectMemberships ProjectMembership[]
+    reviews Review[]
+    createdOrgs Organization[]
+}
+
+model Organization {
+    id String @id @default(cuid())
+    name String
+    slug String @unique 
+    createdAt DateTime @default(now())
+    createdById String
+    createdBy User @relation(fields:[createdById] , references:[id])
+    projects Project[]
+}
+
+model Project {
+    id String @id @default(cuid())
+    name String 
+    description String?
+    createdAt DateTime @default(now())
+    orgId String 
+    org Organization @relation(fields :[orgId] , references : [id] , onDelete : Cascade)
+    articles Article[]
+    memberships ProjectMembership[]
+}
+enum ProjectRole {
+    OWNER
+    REVIEWER
+}
+
+model ProjectMembership {
+    id String @id @default(cuid())
+    role ProjectRole @default(REVIEWER)
+    userId String
+    projectId String
+    user User @relation(fields : [userId] , references : [id] , onDelete : Cascade)
+    project Project @relation(fields : [projectId] , references : [id] , onDelete : Cascade)
+    @@unique([userId , projectId])
+}
+
+model Article {
+    id String @id @default(cuid())
+    pmid String?
+    title String
+    authors String?
+    citation String?
+    firstAuthor String?
+    journalBook String?
+    publicationYear Int?
+    createDate String?
+    pmcid String?
+    nihmsId String?
+    doi String?
+    createdAt DateTime @default(now())
+    projectId String
+    project Project @relation(fields : [projectId] , references: [id] , onDelete : Cascade)
+    reviews Review[]
+    @@unique([pmid , projectId])
+}
+
+
+model Review {
+    id        String   @id @default(cuid())
+    decision  Decision @default(PENDING)
+    notes     String?
+    updatedAt DateTime @updatedAt
+    articleId String
+    userId    String
+
+    article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+    user    User    @relation(fields: [userId],    references: [id])
+
+    @@unique([articleId, userId])
+}
+
+enum Decision {
+    PENDING
+    INCLUDE
+    EXCLUDE
+    MAYBE
+}
